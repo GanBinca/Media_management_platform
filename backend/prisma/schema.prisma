@@ -1,0 +1,384 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  passwordHash  String
+  name          String
+  role          String         @default("owner")
+  status        String         @default("active")
+  accounts      Account[]
+  topics        Topic[]
+  contents      Content[]
+  materials     Material[]
+  metrics       Metric[]
+  reviews       Review[]
+  publishJobs   PublishJob[]
+  syncJobs      SyncJob[]
+  operationLogs OperationLog[]
+  aiGenerationHistories AiGenerationHistory[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Platform {
+  id           String                @id @default(cuid())
+  code         String                @unique
+  name         String
+  homepageUrl  String                @default("")
+  status       String                @default("active")
+  integrations PlatformIntegration[]
+  accounts     Account[]
+  authorizations AccountAuthorization[]
+  metrics      Metric[]
+  publishResults PublishJobResult[]
+  syncJobs     SyncJob[]
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+}
+
+model PlatformIntegration {
+  id                    String   @id @default(cuid())
+  platformId            String
+  clientId              String
+  encryptedClientSecret String
+  callbackUrl           String
+  scopes                String   @default("[]")
+  enabled               Boolean  @default(false)
+  remark                String   @default("")
+  platform              Platform @relation(fields: [platformId], references: [id])
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model Account {
+  id             String                 @id @default(cuid())
+  userId         String
+  platformId     String
+  name           String
+  avatarUrl      String                 @default("")
+  profileUrl     String                 @default("")
+  positioning    String                 @default("")
+  owner          String                 @default("")
+  followers      Int                    @default(0)
+  status         String                 @default("active")
+  authorizations AccountAuthorization[]
+  contents       ContentAccount[]
+  metrics        Metric[]
+  reviews        Review[]
+  publishResults PublishJobResult[]
+  syncJobs       SyncJob[]
+  user           User                   @relation(fields: [userId], references: [id])
+  platform       Platform               @relation(fields: [platformId], references: [id])
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@index([userId, platformId])
+}
+
+model AccountAuthorization {
+  id                    String              @id @default(cuid())
+  accountId             String
+  platformId            String
+  platformAccountId     String              @default("")
+  openId                String              @default("")
+  unionId               String              @default("")
+  scope                 String              @default("[]")
+  status                String              @default("unauthorized")
+  tokenVault            TokenVault?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  lastAuthorizedAt      DateTime?
+  lastRefreshAt         DateTime?
+  lastError             String              @default("")
+  account               Account             @relation(fields: [accountId], references: [id])
+  platform              Platform            @relation(fields: [platformId], references: [id])
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  @@index([accountId, platformId])
+  @@unique([accountId, platformId])
+}
+
+model TokenVault {
+  id                    String               @id @default(cuid())
+  authorizationId       String               @unique
+  encryptedAccessToken  String
+  encryptedRefreshToken String
+  algorithm             String
+  keyVersion            String
+  accessTokenIv         String
+  accessTokenAuthTag    String
+  refreshTokenIv        String
+  refreshTokenAuthTag   String
+  rotatedAt             DateTime?
+  authorization         AccountAuthorization @relation(fields: [authorizationId], references: [id])
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+}
+
+model Topic {
+  id                  String       @id @default(cuid())
+  userId              String
+  title               String
+  stage               String       @default("idea")
+  type                String       @default("")
+  targetAudience      String       @default("")
+  audiencePainPoint   String       @default("")
+  contentAngle        String       @default("")
+  expectedInteraction String       @default("")
+  platformIds         String       @default("[]")
+  accountIds          String       @default("[]")
+  score               String       @default("{}")
+  referenceLinks      String       @default("[]")
+  contents            Content[]
+  materials           MaterialTopic[]
+  reviews             Review[]
+  user                User         @relation(fields: [userId], references: [id])
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  @@index([userId, stage])
+}
+
+model Content {
+  id               String             @id @default(cuid())
+  userId           String
+  topicId          String?
+  title            String
+  status           String             @default("todo")
+  type             String             @default("")
+  script           String             @default("")
+  coverNote        String             @default("")
+  plannedPublishAt DateTime?
+  actualPublishAt  DateTime?
+  publishUrl       String             @default("")
+  topic            Topic?             @relation(fields: [topicId], references: [id])
+  accounts         ContentAccount[]
+  tasks            Task[]
+  materials        MaterialContent[]
+  metrics          Metric[]
+  reviews          Review[]
+  publishJobs      PublishJob[]
+  aiGenerationHistories AiGenerationHistory[]
+  user             User               @relation(fields: [userId], references: [id])
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([userId, status])
+  @@index([topicId])
+}
+
+model ContentAccount {
+  contentId String
+  accountId String
+  content   Content @relation(fields: [contentId], references: [id])
+  account   Account @relation(fields: [accountId], references: [id])
+
+  @@id([contentId, accountId])
+}
+
+model Task {
+  id        String   @id @default(cuid())
+  contentId String
+  title     String
+  type      String
+  status    String   @default("todo")
+  dueAt     DateTime?
+  content   Content  @relation(fields: [contentId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([contentId, status])
+}
+
+model Material {
+  id                String            @id @default(cuid())
+  userId            String
+  name              String
+  type              String
+  tags              String            @default("[]")
+  sourceUrl         String            @default("")
+  snapshotTitle     String            @default("")
+  snapshotContent   String            @default("")
+  snapshotImageUrl  String            @default("")
+  topics            MaterialTopic[]
+  contents          MaterialContent[]
+  user              User              @relation(fields: [userId], references: [id])
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([userId, type])
+}
+
+model MaterialTopic {
+  materialId String
+  topicId    String
+  material   Material @relation(fields: [materialId], references: [id])
+  topic      Topic    @relation(fields: [topicId], references: [id])
+
+  @@id([materialId, topicId])
+}
+
+model MaterialContent {
+  materialId String
+  contentId  String
+  material   Material @relation(fields: [materialId], references: [id])
+  content    Content  @relation(fields: [contentId], references: [id])
+
+  @@id([materialId, contentId])
+}
+
+model Metric {
+  id              String    @id @default(cuid())
+  userId          String
+  platformId      String
+  accountId       String
+  contentId       String?
+  views           Int       @default(0)
+  likes           Int       @default(0)
+  comments        Int       @default(0)
+  favorites       Int       @default(0)
+  shares          Int       @default(0)
+  followersGained Int       @default(0)
+  conversions     Int       @default(0)
+  recordedAt      DateTime
+  user            User      @relation(fields: [userId], references: [id])
+  platform        Platform  @relation(fields: [platformId], references: [id])
+  account         Account   @relation(fields: [accountId], references: [id])
+  content         Content?  @relation(fields: [contentId], references: [id])
+  createdAt       DateTime  @default(now())
+
+  @@index([platformId, recordedAt])
+  @@index([accountId, recordedAt])
+  @@index([contentId, recordedAt])
+}
+
+model Review {
+  id                 String     @id @default(cuid())
+  userId             String
+  contentId          String?
+  topicId            String?
+  accountId          String?
+  type               String
+  title              String
+  reason             String     @default("")
+  reusableExperience String     @default("")
+  nextOptimization   String     @default("")
+  tags               String     @default("[]")
+  user               User       @relation(fields: [userId], references: [id])
+  content            Content?   @relation(fields: [contentId], references: [id])
+  topic              Topic?     @relation(fields: [topicId], references: [id])
+  account            Account?   @relation(fields: [accountId], references: [id])
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  @@index([userId, type])
+}
+
+model PublishJob {
+  id              String             @id @default(cuid())
+  userId          String
+  contentId       String
+  mode            String
+  scheduledAt     DateTime?
+  status          String             @default("draft")
+  accountIds      String             @default("[]")
+  platformIds     String             @default("[]")
+  payloadSnapshot String             @default("{}")
+  retryCount      Int                @default(0)
+  lastError       String             @default("")
+  user            User               @relation(fields: [userId], references: [id])
+  content         Content            @relation(fields: [contentId], references: [id])
+  results         PublishJobResult[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([userId, status])
+  @@index([scheduledAt])
+}
+
+model PublishJobResult {
+  id             String     @id @default(cuid())
+  publishJobId   String
+  accountId      String
+  platformId     String
+  status         String
+  platformPostId String     @default("")
+  publishUrl     String     @default("")
+  errorCode      String     @default("")
+  errorMessage   String     @default("")
+  assistedOnly   Boolean    @default(false)
+  publishedAt    DateTime?
+  publishJob     PublishJob @relation(fields: [publishJobId], references: [id])
+  account        Account    @relation(fields: [accountId], references: [id])
+  platform       Platform   @relation(fields: [platformId], references: [id])
+  createdAt      DateTime   @default(now())
+
+  @@index([publishJobId, status])
+}
+
+model SyncJob {
+  id            String    @id @default(cuid())
+  userId        String
+  platformId    String
+  accountId     String?
+  type          String
+  status        String    @default("pending")
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  failureReason String    @default("")
+  retryCount    Int       @default(0)
+  user          User      @relation(fields: [userId], references: [id])
+  account       Account?  @relation(fields: [accountId], references: [id])
+  platform      Platform  @relation(fields: [platformId], references: [id])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId, status])
+  @@index([accountId, type])
+}
+
+model OperationLog {
+  id           String   @id @default(cuid())
+  userId       String
+  action       String
+  resourceType String
+  resourceId   String
+  ip           String   @default("")
+  userAgent    String   @default("")
+  metadata     String   @default("{}")
+  user         User     @relation(fields: [userId], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@index([userId, action])
+  @@index([resourceType, resourceId])
+}
+
+model AiGenerationHistory {
+  id           String   @id @default(cuid())
+  userId       String
+  topicId      String?
+  contentId    String?
+  platform     String
+  contentType  String
+  tone         String   @default("")
+  length       String   @default("")
+  adopted      Boolean  @default(false)
+  status       String
+  errorMessage String   @default("")
+  user         User     @relation(fields: [userId], references: [id])
+  content      Content? @relation(fields: [contentId], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([contentId])
+  @@index([topicId])
+}
